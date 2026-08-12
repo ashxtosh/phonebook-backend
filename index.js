@@ -56,9 +56,10 @@ let persons = [
   },
 ]
 
-app.get("/", (request, response) => {
-  response.send('<h1>"hello world"</h1>')
-})
+// express.static uses serve-static, whose index option defaults to index.html. So for GET / it resolves dist/index.html, finds it, and sends the response — it never calls next(), so the chain stops there and this route handler is now dead code.
+// app.get("/", (request, response) => {
+//   response.send('<h1>"hello world"</h1>')
+// })
 
 app.get("/api/persons", (request, response) => {
   response.json(persons)
