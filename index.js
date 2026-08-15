@@ -1,6 +1,8 @@
+require("dotenv").config()
 const express = require("express")
 const app = express()
 // const cors = require("cors")
+const Person = require("./models/person")
 const morgan = require("morgan")
 
 // app.use(cors())
@@ -62,11 +64,14 @@ let persons = [
 // })
 
 app.get("/api/persons", (request, response) => {
-  response.json(persons)
+  Person.find({}).then((result) => {
+    response.json(result)
+  })
 })
 
 app.get("/info", (request, response) => {
-  const len = persons.length
+  const len = Person.find({}).then((result) => result.length)
+
   const now = new Date()
 
   const message = `Phonebook has info for ${len} people <br>
@@ -76,11 +81,11 @@ app.get("/info", (request, response) => {
 })
 
 app.get("/api/persons/:id", (request, response) => {
-  const id = request.params.id
-  const person = persons.find((p) => p.id === id)
-
-  if (person) response.json(person)
-  else response.status(404).end()
+  Person.findById(request.params.id)
+    .then((p) => {
+      response.json(p)
+    })
+    .catch((error) => response.status(404).end())
 })
 
 app.delete("/api/persons/:id", (request, response) => {
@@ -89,8 +94,6 @@ app.delete("/api/persons/:id", (request, response) => {
 
   response.status(204).end()
 })
-
-const generateId = () => String(Math.floor(Math.random() * 1e9))
 
 app.post("/api/persons", (request, response) => {
   const body = request.body
@@ -105,24 +108,20 @@ app.post("/api/persons", (request, response) => {
     })
   }
 
-  const nameExists = persons.find((p) => p.name === body.name)
-
-  if (nameExists) {
-    return response.status(400).json({
-      error: "name must be unique",
-    })
-  }
-
-  const person = {
+  const person = new Person({
     name: body.name,
     number: body.number,
-    id: generateId(),
-  }
-
-  persons = persons.concat(person)
-  console.log("modified persons:", persons)
-  response.json(person)
+  })
+  person.save().then((savedRecord) => {
+    response.json(savedRecord)
+  })
 })
+
+const unknownEndpoint = (request, response) => {
+  response.status(404).send({ error: "unknown endpoint" })
+}
+
+app.use(unknownEndpoint)
 
 const PORT = process.env.PORT || 3001
 app.listen(PORT, () => {
