@@ -46,16 +46,6 @@ let persons = [
     name: "Ada Lovelace",
     number: "39-44-5323523",
   },
-  {
-    id: "3",
-    name: "Dan Abramov",
-    number: "12-43-234345",
-  },
-  {
-    id: "4",
-    name: "Mary Poppendieck",
-    number: "39-23-6423122",
-  },
 ]
 
 // express.static uses serve-static, whose index option defaults to index.html. So for GET / it resolves dist/index.html, finds it, and sends the response — it never calls next(), so the chain stops there and this route handler is now dead code.
@@ -69,30 +59,32 @@ app.get("/api/persons", (request, response) => {
   })
 })
 
-app.get("/info", (request, response) => {
-  const len = Person.find({}).then((result) => result.length)
-
-  const now = new Date()
-
-  const message = `Phonebook has info for ${len} people <br>
-    
+app.get("/info", (request, response, next) => {
+  Person.countDocuments({})
+    .then((count) => {
+      const now = new Date()
+      const message = `Phonebook has info for ${count} people <br>
     ${now}`
-  response.send(message)
+      response.send(message)
+    })
+    .catch((error) => next(error))
 })
 
-app.get("/api/persons/:id", (request, response) => {
+app.get("/api/persons/:id", (request, response, next) => {
   Person.findById(request.params.id)
     .then((p) => {
-      response.json(p)
+      if (p) return response.json(p)
+      else return response.status(404).end()
     })
-    .catch((error) => response.status(404).end())
+    .catch((error) => next(error))
 })
 
-app.delete("/api/persons/:id", (request, response) => {
-  const id = request.params.id
-  persons = persons.filter((p) => p.id !== id)
-
-  response.status(204).end()
+app.delete("/api/persons/:id", (request, response, next) => {
+  Person.findByIdAndDelete(request.params.id)
+    .then((result) => {
+      response.status(204).end()
+    })
+    .catch((error) => next(error))
 })
 
 app.post("/api/persons", (request, response) => {
@@ -117,11 +109,40 @@ app.post("/api/persons", (request, response) => {
   })
 })
 
+app.put("/api/persons/:id", (request, response, next) => {
+  const { name, number } = request.body
+
+  Person.findById(request.params.id)
+    .then((record) => {
+      if (!record) return response.status(404).end()
+
+      record.name = name
+      record.number = number
+
+      return record.save().then((savedRecord) => {
+        response.json(savedRecord)
+      })
+    })
+    .catch((error) => next(error))
+})
+
 const unknownEndpoint = (request, response) => {
   response.status(404).send({ error: "unknown endpoint" })
 }
 
 app.use(unknownEndpoint)
+
+const errorHandler = (error, request, response, next) => {
+  console.error(error.message)
+
+  if (error.name === "CastError") {
+    return response.status(400).send({ error: "malformatted id" })
+  }
+
+  next(error)
+}
+
+app.use(errorHandler)
 
 const PORT = process.env.PORT || 3001
 app.listen(PORT, () => {
